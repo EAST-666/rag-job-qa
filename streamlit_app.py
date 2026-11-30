@@ -23,7 +23,7 @@ os.environ.setdefault("RAG_CORPUS", str(DATA / ("corpus_all.json" if (DATA / "co
 os.environ.setdefault("RAG_VECTOR_CACHE", str(DATA / "vectors_all.npy"))
 os.environ.setdefault("RAG_FAISS_INDEX", str(DATA / "faiss_all.index"))
 
-BUILD_TAG = "2026-11-30-t4"
+BUILD_TAG = "2026-11-30-t5"
 st.set_page_config(page_title="岗位知识库问答 · 在线 Demo", page_icon="🔎", layout="wide")
 
 # 隐藏 Streamlit 自带的英文按钮（表格工具条、输入框英文提示），页面上只留中文
@@ -127,6 +127,10 @@ with st.sidebar:
     )
     st.caption("229 条 = 原评测口径；全量 = 229 + BOSS 库 1186 条真实 JD。干扰项变多，Recall 会下降，两个数都留着。")
     st.caption(f"构建 {BUILD_TAG}")
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("**石东霆 · 求职作品 Demo**")
+    st.sidebar.markdown("📮 sdt3080@foxmail.com")
+    st.sidebar.markdown("[GitHub · EAST-666](https://github.com/EAST-666)")
     with st.expander("这个 demo 在做什么"):
         st.markdown(
             "- 检索：BM25 + 向量（bge-small-zh）+ RRF 2:1 融合\n"
@@ -139,6 +143,7 @@ chunks, bm25, vec, retriever, retrieval = load_all(mode)
 total_jobs = len({(c.get("title"), c.get("company")) for c in chunks})
 
 st.title("岗位知识库问答 · 在线 Demo")
+st.caption("首次打开需要 30–60 秒预热（免费实例会休眠），之后就快；下面的示例问题点一下就能跑。")
 st.caption(
     f"当前语料：{CORPORA[mode]['label']}　·　{total_jobs} 个岗位 / {len(chunks)} 个片段"
     f"　·　{retrieval}　·　统计类问题走 SQL"
@@ -147,9 +152,21 @@ st.caption(
 tab_ask, tab_trace, tab_log, tab_eval = st.tabs(["💬 问答", "🔍 检索过程", "🧾 查询日志", "📊 评测结果"])
 
 with tab_ask:
+    EXAMPLES = [
+        "杭州 AI 应用岗一般要什么技能？",
+        "AI Agent 岗位最常要求哪些技术栈",
+        "提到 Python 的岗位有多少条？",
+    ]
+    if "q_val" not in st.session_state:
+        st.session_state["q_val"] = EXAMPLES[0]
+    ex_cols = st.columns(len(EXAMPLES))
+    for i, ex in enumerate(EXAMPLES):
+        if ex_cols[i].button(f"示例 {i + 1}", key=f"ex{i}", help=ex):
+            st.session_state["q_val"] = ex
+            st.session_state["ask_now"] = True
     q = st.text_input(
         "问点什么（岗位要求 / 技能分布 / 多少条这类统计）",
-        value="杭州 AI 应用岗一般要什么技能？",
+        key="q_val",
         help="问要求类问题走检索；问“多少条 / 占比 / 最高薪”会自动路由到 SQL 统计。",
     )
     col1, col2 = st.columns([1, 1])
@@ -166,6 +183,8 @@ with tab_ask:
         help="统计类问题在哪个数据集上算：W2 是评测集，BOSS 库是真实投递岗位。",
     )
     ask = st.button("提问", type="primary", help="按回车也行；结果会写进查询日志。")
+    if st.session_state.pop("ask_now", False):
+        ask = True
     if ask and q.strip():
         from ragjob import qlog
         from ragjob.qa import answer
@@ -182,14 +201,15 @@ with tab_ask:
         with st.spinner("检索中…"):
             t0 = time.perf_counter()
             try:
-                res = answer(q, retriever, chunks, key=key if want_llm else None, dataset=dataset)
+                res = answer(q, retriever, chunks, key=key if want_llm else None, dataset=dataset,
+                             router_key=key)
             except Exception as exc:
                 msg = str(exc)
                 if want_llm and ("401" in msg or "Unauthorized" in msg):
                     st.warning("大模型作答暂不可用（密钥未生效），下面是检索结果，功能不受影响。")
                     want_llm = False
                     try:
-                        res = answer(q, retriever, chunks, key=None, dataset=dataset)
+                        res = answer(q, retriever, chunks, key=None, dataset=dataset, router_key=key)
                     except Exception as exc2:
                         qlog.log_query(q, "error", dataset=dataset,
                                        elapsed_ms=(time.perf_counter() - t0) * 1000,
@@ -209,7 +229,10 @@ with tab_ask:
             c1, c2, c3 = st.columns(3)
             c1.metric("走了哪条路", "SQL 统计" if res["route"] == "sql" else "RAG 检索", help="统计类问题走 SQL，其余走向量+BM25 检索。")
             c2.metric("耗时", f"{ms:.0f} ms", help="从收到问题到出结果的时间。")
-            c3.metric("召回片段", f"{len(res.get('hits') or [])} 段", help="检索路径下取回的上下文片段数。")
+            if res["route"] == "sql":
+                c3.metric("命中记录", f"{len(res.get('rows') or [])} 行", help="SQL 统计返回的行数（不是召回片段）。")
+            else:
+                c3.metric("召回片段", f"{len(res.get('hits') or [])} 段", help="检索路径下取回的上下文片段数。")
             if res["route"] == "sql":
                 st.code(res.get("sql") or "", language="sql")
                 st.success(res["answer"])
