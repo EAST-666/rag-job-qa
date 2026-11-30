@@ -10,6 +10,7 @@
 import json
 import os
 import sys
+import re
 import time
 from pathlib import Path
 
@@ -23,7 +24,7 @@ os.environ.setdefault("RAG_CORPUS", str(DATA / ("corpus_all.json" if (DATA / "co
 os.environ.setdefault("RAG_VECTOR_CACHE", str(DATA / "vectors_all.npy"))
 os.environ.setdefault("RAG_FAISS_INDEX", str(DATA / "faiss_all.index"))
 
-BUILD_TAG = "2026-11-30-t5"
+BUILD_TAG = "2026-11-30-t6"
 st.set_page_config(page_title="岗位知识库问答 · 在线 Demo", page_icon="🔎", layout="wide")
 
 # 隐藏 Streamlit 自带的英文按钮（表格工具条、输入框英文提示），页面上只留中文
@@ -230,7 +231,9 @@ with tab_ask:
             c1.metric("走了哪条路", "SQL 统计" if res["route"] == "sql" else "RAG 检索", help="统计类问题走 SQL，其余走向量+BM25 检索。")
             c2.metric("耗时", f"{ms:.0f} ms", help="从收到问题到出结果的时间。")
             if res["route"] == "sql":
-                c3.metric("命中记录", f"{len(res.get('rows') or [])} 行", help="SQL 统计返回的行数（不是召回片段）。")
+                m = re.search(r"(\d+)\s*条", res.get("answer") or "")
+                shown = (m.group(1) + " 条") if m else f"{len(res.get('rows') or [])} 行"
+                c3.metric("命中岗位", shown, help="统计口径命中的岗位数（不是召回片段）。")
             else:
                 c3.metric("召回片段", f"{len(res.get('hits') or [])} 段", help="检索路径下取回的上下文片段数。")
             if res["route"] == "sql":
