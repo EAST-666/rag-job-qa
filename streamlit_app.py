@@ -81,13 +81,28 @@ def load_all(mode: str = "w2_230"):
     return chunks, bm25, vec, retriever, retrieval
 
 
+LLM_QUOTA = 10  # 每个浏览器会话最多调用大模型 10 次，防止额度被刷
+
+
 def api_key():
+    """服务端密钥：优先 Streamlit Secrets，其次环境变量。永远不回传到前端。"""
+    v = None
     try:
-        if "DEEPSEEK_API_KEY" in st.secrets:
-            return st.secrets["DEEPSEEK_API_KEY"]
+        v = st.secrets.get("DEEPSEEK_API_KEY")
     except Exception:
-        pass
-    return os.getenv("DEEPSEEK_API_KEY") or ""
+        try:
+            v = st.secrets["DEEPSEEK_API_KEY"]
+        except Exception:
+            v = None
+    return (v or os.getenv("DEEPSEEK_API_KEY") or "").strip()
+
+
+def llm_quota_left() -> int:
+    return max(0, LLM_QUOTA - int(st.session_state.get("llm_used", 0)))
+
+
+def llm_quota_spend() -> None:
+    st.session_state["llm_used"] = int(st.session_state.get("llm_used", 0)) + 1
 
 
 def hit_rows(chunks, hits):
@@ -139,7 +154,7 @@ with tab_ask:
     use_llm = col1.checkbox(
         "调用大模型生成答案",
         value=bool(api_key()),
-        help="勾选后会调大模型把检索到的片段写成一段回答（需要 API key，消耗 token）；不勾只列片段。",
+        help=f"勾选后由服务端调用大模型，把检索到的片段写成一段中文回答（不需要你填 key；本会话还剩 {llm_quota_left()} 次）。",
     )
     dataset = col2.selectbox(
         "SQL 统计用的数据集",
@@ -150,18 +165,43 @@ with tab_ask:
     )
     ask = st.button("提问", type="primary", help="按回车也行；结果会写进查询日志。")
     if ask and q.strip():
-        with st.spinner("检索中…"):
-            from ragjob import qlog
-            from ragjob.qa import answer
+        from ragjob import qlog
+        from ragjob.qa import answer
 
+        key = api_key()
+        want_llm = bool(use_llm)
+        if want_llm and not key:
+            st.info("大模型作答未启用（服务端没有注入密钥），下面展示的是检索结果。")
+            want_llm = False
+        if want_llm and llm_quota_left() <= 0:
+            st.info(f"本会话的大模型作答次数已用完（{LLM_QUOTA} 次），下面展示的仍是检索结果。")
+            want_llm = False
+
+        with st.spinner("检索中…"):
             t0 = time.perf_counter()
             try:
-                res = answer(q, retriever, chunks, key=api_key() if use_llm else None, dataset=dataset)
+                res = answer(q, retriever, chunks, key=key if want_llm else None, dataset=dataset)
             except Exception as exc:
-                qlog.log_query(q, "error", dataset=dataset, elapsed_ms=(time.perf_counter() - t0) * 1000,
-                               error=str(exc)[:200])
-                st.error(f"出错了：{exc}")
-                res = None
+                msg = str(exc)
+                if want_llm and ("401" in msg or "Unauthorized" in msg):
+                    st.warning("大模型作答暂不可用（密钥未生效），下面是检索结果，功能不受影响。")
+                    want_llm = False
+                    try:
+                        res = answer(q, retriever, chunks, key=None, dataset=dataset)
+                    except Exception as exc2:
+                        qlog.log_query(q, "error", dataset=dataset,
+                                       elapsed_ms=(time.perf_counter() - t0) * 1000,
+                                       error=str(exc2)[:200])
+                        st.error("检索也出错了，请稍后再试。")
+                        res = None
+                else:
+                    qlog.log_query(q, "error", dataset=dataset,
+                                   elapsed_ms=(time.perf_counter() - t0) * 1000,
+                                   error=msg[:200])
+                    st.error(f"出错了：{msg[:160]}")
+                    res = None
+            if want_llm and res:
+                llm_quota_spend()
         if res:
             ms = (time.perf_counter() - t0) * 1000
             c1, c2, c3 = st.columns(3)
