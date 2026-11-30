@@ -16,6 +16,51 @@ import re
 from typing import Dict, List
 
 # 规范技能名 -> 同义词/匹配词。顺序即统计汇总里的展示顺序（前 25 个对齐旧 410 口径）。
+# 职责 / 软技能 / 业务类：问「技术栈」时不应算进技术名词
+DUTY_SKILLS = {
+    "需求分析 / 沟通",
+    "测试 / 质量保障",
+    "项目管理 / 交付",
+    "数据标注 / 治理",
+    "产品 / 用户研究",
+    "投放 / 增长",
+    "短视频 / 直播",
+    "剪辑 / 后期",
+    "数据分析 / Excel",
+}
+
+
+# 具体技术栈（问「技术栈」时优先给这些名字，而不是「Agent / 智能体」这类类别）
+TECH_STACK: Dict[str, List[str]] = {
+    "Python": ["Python"],
+    "LangChain": ["LangChain"],
+    "LangGraph": ["LangGraph"],
+    "Dify / Coze": ["Dify", "Coze", "扣子"],
+    "RAG": ["RAG", "检索增强", "知识库"],
+    "向量库 (FAISS/Milvus/Chroma)": ["FAISS", "Milvus", "Chroma", "Weaviate", "Qdrant", "pgvector"],
+    "向量模型 (bge/m3e)": ["bge", "m3e", "text-embedding", "Embedding 模型"],
+    "重排 (rerank)": ["rerank", "重排", "bge-reranker"],
+    "Prompt 工程": ["Prompt", "提示词", "提示工程"],
+    "Function Calling": ["Function Calling", "Function Call", "工具调用"],
+    "Agent 框架": ["Agent", "智能体", "Agentic"],
+    "MCP": ["MCP"],
+    "工作流编排": ["工作流", "Workflow", "编排"],
+    "SQL / 数据库": ["SQL", "MySQL", "PostgreSQL", "SQLite"],
+    "Redis": ["Redis"],
+    "Docker": ["Docker", "容器"],
+    "Kubernetes": ["K8s", "Kubernetes"],
+    "FastAPI / Flask": ["FastAPI", "Flask"],
+    "Linux": ["Linux", "Shell", "命令行"],
+    "Git": ["Git", "GitHub", "GitLab"],
+    "Java": ["Java"],
+    "前端 (Vue/React)": ["Vue", "React", "前端"],
+    "模型微调 (LoRA/SFT)": ["LoRA", "SFT", "微调", "fine-tune"],
+    "推理部署 (vLLM/Ollama)": ["vLLM", "Ollama", "TensorRT", "ONNX"],
+    "模型评测": ["评测", "测评", "badcase", "bad case", "Benchmark"],
+    "多模态": ["多模态", "图文", "视觉语言", "VLM"],
+}
+
+
 SKILL_SYNONYMS: Dict[str, List[str]] = {
     "需求分析 / 沟通": ["需求分析", "需求调研", "需求梳理", "沟通", "跨部门", "协作", "对接"],
     "算法 / 模型训练": ["算法", "模型训练", "训练", "深度学习", "机器学习", "微调", "LoRA", "SFT"],
