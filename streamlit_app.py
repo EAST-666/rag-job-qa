@@ -23,7 +23,7 @@ os.environ.setdefault("RAG_CORPUS", str(DATA / ("corpus_all.json" if (DATA / "co
 os.environ.setdefault("RAG_VECTOR_CACHE", str(DATA / "vectors_all.npy"))
 os.environ.setdefault("RAG_FAISS_INDEX", str(DATA / "faiss_all.index"))
 
-BUILD_TAG = "2026-11-30-t2"
+BUILD_TAG = "2026-11-30-t3"
 st.set_page_config(page_title="岗位知识库问答 · 在线 Demo", page_icon="🔎", layout="wide")
 
 # 隐藏 Streamlit 自带的英文按钮（表格工具条、输入框英文提示），页面上只留中文
