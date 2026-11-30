@@ -25,7 +25,8 @@ os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 os.environ.setdefault("FASTEMBED_CACHE_PATH", r"D:\bangong\fastembed-cache")
 
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
-CACHE_PATH = config.VECTOR_CACHE
+# 注意：不要在这里固化路径。config.VECTOR_CACHE 会被上层改（切语料），
+# 之前写成模块级常量，导致「全量」的向量被写进 W2 的缓存文件里。
 BUILD_META = config.ROOT / "data" / "vector_build_meta.json"
 
 
@@ -41,7 +42,7 @@ class VectorIndex:
         self.use_cache = use_cache
         self.backend = (backend or getattr(config, "VECTOR_BACKEND", "numpy")).lower()
         self.model = TextEmbedding(model_name=model_name)
-        cache = Path(cache_path or CACHE_PATH)
+        cache = Path(cache_path or config.VECTOR_CACHE)
         self.faiss_path = Path(faiss_path or config.FAISS_INDEX)
         t0 = time.perf_counter()
 
