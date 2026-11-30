@@ -15,7 +15,8 @@ from sqlalchemy import func, not_
 
 from . import config
 from .db import Job, JobSkill, session_scope
-from .skills import DUTY_SKILLS, TECH_STACK, TECH_STACK_CAP, TECH_STACK_HARD
+from .skills import (DUTY_SKILLS, TECH_STACK, TECH_STACK_CAP, TECH_STACK_HARD,
+                     TECH_TAGS, TECH_CORE)
 
 COUNT_HINT = re.compile(r"多少条|几条|多少个|条数|数量|占比|比例|占多少|有多少")
 QUOTED = re.compile(r"[「“\"]([^」”\"]{1,20})[」”\"]")
@@ -36,7 +37,7 @@ DIST_INTENTS = [
     ("city_dist", re.compile(r"(城市|地区).*(分布|占比)|哪些城市|城市分布")),
     ("education_dist", re.compile(r"学历.*(分布|占比)|学历分布")),
     ("source_dist", re.compile(r"(渠道|来源).*(分布|占比)|渠道分布|来源分布")),
-    ("skill_dist", re.compile(r"(技能|技术栈|技术|能力).*(分布|最多|排名|有哪些|哪些|要会|需要|要求)|哪些(技能|技术|技术栈)|要会哪些|需要(什么|哪些)技术|用什么(技术|框架)|(最常|最多|经常|普遍).*(技术|技能)|常用(技术|技能|工具)|技术栈")),
+    ("skill_dist", re.compile(r"(技能|技术栈|技术|能力).*(分布|最多|排名|有哪些|哪些|要会|需要|要求)|哪些(技能|技术|技术栈)|要会哪些|需要(什么|哪些)技术|用什么(技术|框架)|(最常|最多|经常|普遍).*(技术|技能)|常用(技术|技能|工具)|技术栈|要(会|掌握)(什么|哪些)|会(什么|哪些)(技术|技能)")),
     ("experience_dist", re.compile(r"经验.*(分布|占比)|工作年限")),
     ("salary_dist", re.compile(r"薪(资|酬).*(分布|区间|范围|水平)|薪资分布")),
 ]
@@ -181,13 +182,16 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
                         .group_by(JobSkill.skill).order_by(func.count(JobSkill.job_id).desc())
                         .limit(60).all())
                 qtext = intent.get("q") or intent.get("raw") or ""
-                want_tech = bool(re.search(r"技术栈|技术|框架|工具链|会哪些|用什么|技能", qtext))
+                want_tech = bool(re.search(r"技术栈|技术|框架|工具链|会哪些|会什么|用什么|技能|要会|掌握", qtext))
                 if want_tech:
-                    rows = _tech_stack_rows(s, dataset, 12, TECH_STACK_HARD)
-                    cap = _tech_stack_rows(s, dataset, 6, TECH_STACK_CAP)
+                    topics = detect_topics(intent.get("q") or q)
+                    rows, _total = _tech_rows_ranked(s, dataset, topics, 30)
+                    rows = [[k, v, (1 if r else 0)] for k, v, r, _c in rows]
+                    cap = _tech_stack_rows(s, dataset, 4, TECH_STACK_CAP)
                     out["scope"] = "tech"
                     out["label"] = "具体技术栈（语言/框架/工具）"
                     out["cap_rows"] = [[r[0], r[1]] for r in cap]
+                    out["topics"] = sorted(topics)
                 else:
                     out["scope"] = "all"
                 rows = rows[:15]
@@ -195,7 +199,10 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
                 col = getattr(Job, field)
                 rows = (s.query(col, func.count(Job.id)).filter(Job.dataset == dataset)
                         .group_by(col).order_by(func.count(Job.id).desc()).limit(15).all())
-            out.update(rows=[[r[0], r[1]] for r in rows])
+            if out.get("scope") == "tech":
+                out.update(rows=[list(r[:3]) for r in rows])
+            else:
+                out.update(rows=[[r[0], r[1]] for r in rows])
             if kind == "skill_dist" and out.get("scope") == "tech":
                 out["sql"] = ("-- 每个技术名在 JD 正文里的命中岗位数（同义词合并，逐条 LIKE 计数）\n"
                               "-- 例：Python\nSELECT COUNT(*) FROM jobs WHERE dataset='" + dataset +
@@ -211,6 +218,24 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
     return out
 
 
+
+
+
+TOPIC_RULES = [
+    ("agent", r"agent|智能体|智能代理|工作流|自动化流程|function call|mcp"),
+    ("rag", r"rag|检索|知识库|向量|召回|embedding"),
+    ("eval", r"评测|评估|测评|badcase|标注质量|效果验证"),
+    ("deploy", r"部署|运维|docker|k8s|容器|上线|交付"),
+    ("backend", r"后端|服务端|接口|api|并发|性能|数据库"),
+    ("finetune", r"微调|训练|lora|sft"),
+    ("multimodal", r"多模态|视觉|图像|语音"),
+    ("frontend", r"前端|vue|react|页面"),
+]
+
+
+def detect_topics(q: str) -> set:
+    ql = (q or "").lower()
+    return {tag for tag, pat in TOPIC_RULES if re.search(pat, ql)}
 
 def _tech_stack_rows(s, dataset: str, limit: int = 15, stack=None):
     """按 TECH_STACK 词表统计「提到该技术的岗位数」，返回 [(技术名, 岗位数)]。"""
@@ -244,12 +269,22 @@ def render(out: dict) -> str:
                 f"平均 {out.get('avg')} 万，区间 {out.get('min')}–{out.get('max')} 万。")
     if kind.endswith("_dist"):
         top = "、".join(f"{r[0]}({r[1]}条)" for r in (out.get("rows") or [])[:5])
-        hard = "、".join(f"{k}({v}条)" for k, v in out.get("rows", [])[:8])
-        cap = "、".join(f"{k}({v}条)" for k, v in out.get("cap_rows", [])[:4])
-        if out.get("scope") == "tech" and hard:
-            msg = f"具体技术栈（语言/框架/工具）：{hard}。"
-            if cap:
-                msg += f"\n另有能力类关键词（不是具体技术名）：{cap}。"
+        rows = out.get("rows", [])
+        if out.get("scope") == "tech" and rows:
+            topics = out.get("topics") or []
+            sep = "、"
+            rel = [f"{k}({v}条)" for k, v, r in rows if r]
+            other = [f"{k}({v}条)" for k, v, r in rows if not r]
+            head = sep.join(topics) if topics else ""
+            msg = ""
+            if rel:
+                msg += "和你问的「" + head + "」直接相关的技术：" + sep.join(rel) + "。"
+            elif head:
+                msg += ("和「" + head + "」没有一一对应的具体技术名（这类需求更多是能力与流程），"
+                        "看下面的常见技术更准。")
+            if other:
+                msg += "\n其他常见技术：" + sep.join(other) + "。"
+            msg += "\n（排序：先看与问题的相关度，再看技术本身的核心度，最后才看出现次数。）"
             return msg
         return f"分布前五：{top}。"
     label = out.get("label") or "符合条件"
@@ -281,3 +316,23 @@ def py_count(rows, intent):
     else:
         n = 0
     return n, total, round(n / total * 100, 1) if total else 0.0
+
+def _tech_rows_ranked(s, dataset: str, topics: set, limit: int = 30):
+    """[(技术名, 岗位数, 是否相关, 核心度)]，按「相关 > 核心度 > 覆盖数」排序。"""
+    from collections import Counter
+
+    cnt = Counter()
+    total = 0
+    for (text,) in s.query(Job.text).filter(Job.dataset == dataset).all():
+        total += 1
+        low = (text or "").lower()
+        for name, syns in TECH_STACK_HARD.items():
+            if any(sy in low for sy in syns):
+                cnt[name] += 1
+    rows = []
+    for name, n in cnt.items():
+        tags = TECH_TAGS.get(name, set())
+        rel = bool(topics & tags) if topics else False
+        rows.append((name, n, rel, TECH_CORE.get(name, 0.6)))
+    rows.sort(key=lambda r: (r[2], r[3], r[1]), reverse=True)
+    return rows[:limit], total
