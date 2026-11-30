@@ -42,7 +42,7 @@ CACHE_TTL = int(os.getenv("RAG_CACHE_TTL", "3600"))
 API_URL = "https://api.deepseek.com/chat/completions"
 MODEL = "deepseek-chat"
 TEMPERATURE = 0.3
-MAX_TOKENS = 700
+MAX_TOKENS = 480   # demo 用途：够回答一段，省额度
 
 # ---------- 检索默认参数 ----------
 CHUNK_SIZE = 300      # 切段长度，0 = 不切
