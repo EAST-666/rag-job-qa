@@ -1,8 +1,8 @@
 {
- "chunks": 761,
+ "chunks": 3831,
  "dim": 512,
- "embed_sec": 16.36,
- "cache": "D:\\bangong\\job-hunting\\rag-job-qa\\data\\vectors_230.npy",
+ "embed_sec": 95.82,
+ "cache": "D:\\bangong\\job-hunting\\rag-job-qa\\data\\vectors_all.npy",
  "backend": "faiss",
  "model": "BAAI/bge-small-zh-v1.5"
 }

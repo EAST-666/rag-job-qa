@@ -32,3 +32,5 @@ data/jds.jsonl
 data/jds_boss.jsonl
 data/corpus_230.json
 agg_split.json
+logs_streamlit.*
+data/query_log.jsonl

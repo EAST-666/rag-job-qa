@@ -5,15 +5,25 @@
 答案是一行聚合数字，不在任何一条 JD 里。detect_intent 命中后直接查字段表，
 把 SQL 和结果一起返回，便于审计；SQL 出错时回落到 RAG，不影响主流程。
 """
+import time
 from typing import Any, Dict, List, Optional
 
-from . import config
+from . import config, qlog
 from .generate import build_context, call_llm
 from .stats import detect_intent, run_intent
 
 
+def _hit_dicts(chunks: List[Dict], hits) -> List[Dict]:
+    out = []
+    for score, idx in hits or []:
+        c = chunks[idx]
+        out.append({"score": score, "title": c.get("title", ""), "company": c.get("company", "")})
+    return out
+
+
 def answer(question: str, retriever, chunks: List[Dict], key: Optional[str] = None,
-           stats_route: bool = True, dataset: str = "w2_230") -> Dict[str, Any]:
+           stats_route: bool = True, dataset: str = "w2_230", logging: bool = True) -> Dict[str, Any]:
+    t0 = time.perf_counter()
     if stats_route:
         intent = None
         try:
@@ -23,6 +33,11 @@ def answer(question: str, retriever, chunks: List[Dict], key: Optional[str] = No
         if intent:
             try:
                 out = run_intent(intent, dataset)
+                if logging:
+                    qlog.log_query(question, "sql", dataset=dataset,
+                                   elapsed_ms=(time.perf_counter() - t0) * 1000,
+                                   sql=out.get("sql"), intent=intent,
+                                   answer_chars=len(out["text"] or ""))
                 return {"route": "sql", "answer": out["text"], "intent": intent,
                         "sql": out.get("sql"), "hits": [], "usage": None}
             except Exception as exc:
@@ -31,6 +46,21 @@ def answer(question: str, retriever, chunks: List[Dict], key: Optional[str] = No
     hits = retriever.search(question, config.TOP_K)
     context = build_context(chunks, hits)
     if key is None:
+        if logging:
+            qlog.log_query(question, "rag", dataset=dataset,
+                           elapsed_ms=(time.perf_counter() - t0) * 1000,
+                           hits=_hit_dicts(chunks, hits))
         return {"route": "rag", "answer": "", "context": context, "hits": hits, "usage": None}
-    text, usage = call_llm(question, context, key)
+    try:
+        text, usage = call_llm(question, context, key)
+    except Exception as exc:
+        if logging:
+            qlog.log_query(question, "rag", dataset=dataset,
+                           elapsed_ms=(time.perf_counter() - t0) * 1000,
+                           hits=_hit_dicts(chunks, hits), error=str(exc)[:200])
+        raise
+    if logging:
+        qlog.log_query(question, "rag", dataset=dataset,
+                       elapsed_ms=(time.perf_counter() - t0) * 1000,
+                       hits=_hit_dicts(chunks, hits), answer_chars=len(text or ""))
     return {"route": "rag", "answer": text, "context": context, "hits": hits, "usage": usage}

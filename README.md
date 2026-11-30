@@ -68,6 +68,38 @@ python gen_demo.py --dry                         # 只看拼出来的上下文
 python eval_20q.py --dry --retriever hybrid      # 只跑检索与拼上下文
 ```
 
+## 网页 Demo（Streamlit，可直接开给人看）
+
+```bash
+pip install -r requirements.txt
+python -m streamlit run streamlit_app.py --server.port 8501
+# 浏览器打开 http://127.0.0.1:8501
+```
+
+左侧可切两套语料：**W2 229 条**（原评测口径）与 **全量 1415 条**（W2 + BossHunter）。四个页签：
+
+| 页签 | 内容 |
+|---|---|
+| 问答 | 路由（RAG / SQL）、耗时、召回段数、命中表；可勾选是否调大模型 |
+| 检索过程 | 同一问题下 BM25 / 向量 / RRF 三列并排，看混合召回的取舍 |
+| 查询日志 | 最近查询次数、P50/P95、按路由计数、每条问题的明细与 JSON 原文 |
+| 评测结果 | 仓库里已有的实测 JSON（召回、统计、20 题端到端） |
+
+## 查询日志
+
+`ragjob/qlog.py`：每次 `answer()` 往 `data/query_log.jsonl` 追加一行 JSON（`RAG_QUERY_LOG` 可改路径），字段 `ts / question / route / dataset / elapsed_ms / n_hits / sql / intent / cache_hit / error / answer_chars`；文件超过 5 MB 自动改名留档。`qlog.summary(200)` 直接算最近查询数、P50/P95、按路由计数、报错数 —— 网页上的日志页就是拿它渲染的。
+
+## 全量语料与两套召回数字
+
+`tools/build_corpus_all.py` 把 W2 的 229 条与 BossHunter 导出的 1194 条按「标题 + 公司 + 正文前 80 字」去重合并成 `data/corpus_all.json`（**1415 条 / 3831 段**），`tools/build_index_all.py` 预计算向量与 FAISS 索引（CPU 上 bge-small-zh 编码 3831 段约 90 秒）。
+
+| 语料 | 关键词型 Recall@5 / MRR | 改写型 Recall@5 / MRR |
+|---|---|---|
+| 229 条（761 段） | 1.00 / 0.82 | 0.50 / 0.45 |
+| 全量 1415 条（3831 段） | 0.90 / 0.80 | 0.40 / 0.40 |
+
+**扩语料后指标是往下走的**，原因有两个，都要主动讲：①干扰项从 761 段涨到 3831 段，检索本身就变难；②20 题的金标仍是按 229 条标的。小语料上的高分有虚高成分，全量口径更接近真实投递场景 —— 所以两个数都留着，面试里说清差异比只报好看的那个可信。
+
 ## 实验一：切段 0 / 300 / 500
 
 同一查询、同一 top-k、同一模型，只改切段长度：
