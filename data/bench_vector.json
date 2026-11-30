@@ -1,0 +1,19 @@
+{
+ "numpy": {
+  "search_only_mean_ms": 0.022,
+  "search_only_p95_ms": 0.026,
+  "end2end_mean_ms": 2.25,
+  "end2end_p95_ms": 2.56
+ },
+ "faiss": {
+  "search_only_mean_ms": 0.059,
+  "search_only_p95_ms": 0.076,
+  "end2end_mean_ms": 2.26,
+  "end2end_p95_ms": 2.65
+ },
+ "synthetic_50k": {
+  "numpy_matmul_ms": 2.412,
+  "faiss_ms": 2.692,
+  "note": "5 万条随机向量，仅测打分+top-50，合成数据"
+ }
+}

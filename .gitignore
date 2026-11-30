@@ -22,3 +22,13 @@ data/vectors_*.npy
 # 单次评测输出
 eval_hybrid_*.json
 recall_result.json
+
+# 2026-11-30 升级后新增的本地产物（可重新生成，不入库）
+data/*.db
+data/*.db-journal
+data/*.index
+data/*.npy
+data/jds.jsonl
+data/jds_boss.jsonl
+data/corpus_230.json
+agg_split.json

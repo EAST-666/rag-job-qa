@@ -14,7 +14,6 @@ from typing import Dict, List, Sequence, Tuple
 
 from . import config
 from .bm25 import tokenize
-from .bm25 import tokenize
 
 
 def rrf_fuse(rank_lists: Sequence[List[Tuple[float, int]]],

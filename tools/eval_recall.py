@@ -86,6 +86,13 @@ def run_set(name: str, items, chunks, modes) -> List[dict]:
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", default="numpy", choices=["numpy", "faiss"],
+                    help="向量后端：numpy=原手写余弦，faiss=IndexFlatIP")
+    ap.add_argument("--out", default=str(config.ROOT / "data" / "recall_result.json"))
+    args = ap.parse_args()
+
     questions = json.loads((config.ROOT / "data" / "questions.json").read_text(encoding="utf-8"))
     a_items = []
     for q in questions:
@@ -100,26 +107,26 @@ def main() -> None:
 
     chunks = build_chunks()
     bm25 = BM25Index(chunks)
-    vector = VectorIndex(chunks)
+    vector = VectorIndex(chunks, backend=args.backend)
     hybrid = HybridRetriever(bm25, vector)
 
     modes = {
         "BM25": lambda q: bm25.search(q, config.TOP_K),
-        "向量": lambda q: vector.search(q, config.TOP_K),
+        f"向量({args.backend})": lambda q: vector.search(q, config.TOP_K),
         "RRF混合": lambda q: hybrid.search(q, config.TOP_K),
     }
 
     rows = run_set("原题-关键词型", a_items, chunks, modes)
     rows += run_set("改写题-同义型", paraphrase, chunks, modes)
 
-    print(f"{'题组':<14}{'策略':<10}{'Recall@5':<12}{'MRR'}")
+    print(f"{'题组':<14}{'策略':<16}{'Recall@5':<12}{'MRR'}")
     for r in rows:
-        print(f"{r['set']:<14}{r['mode']:<10}{r['recall@5']:<12}{r['mrr']}")
+        print(f"{r['set']:<14}{r['mode']:<16}{r['recall@5']:<12}{r['mrr']}")
     print("\n逐题（题号, Recall@5, MRR）：")
     for r in rows:
         print(f"  [{r['set']}] {r['mode']}: {r['detail']}")
 
-    out = config.ROOT / "data" / "recall_result.json"
+    out = Path(args.out)
     out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\n已写入 {out}")
 

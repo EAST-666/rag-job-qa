@@ -1,0 +1,243 @@
+# -*- coding: utf-8 -*-
+"""统计/聚合意图识别 + SQL 执行。
+
+为什么需要它：JD 的结构化字段（学历/城市/薪资/经验/来源/技能）已经在 job_qa.db 里，
+「多少条 / 占比 / 哪个最多 / 薪资分布」这类问题应该 COUNT/GROUP BY 出确定数字，
+而不是让向量检索从几百段 JD 里"读"出来——那是旧链路统计题只有 2/15 的根因。
+
+路由是规则式的（可解释、可复跑），命不中就走原来的检索链路，不影响普通问答。
+"""
+import re
+from collections import Counter
+from statistics import median
+
+from sqlalchemy import func, not_
+
+from . import config
+from .db import Job, JobSkill, session_scope
+
+COUNT_HINT = re.compile(r"多少条|几条|多少个|条数|数量|占比|比例|占多少|有多少")
+QUOTED = re.compile(r"[「“\"]([^」”\"]{1,20})[」”\"]")
+LATIN_WORD = re.compile(r"^[A-Za-z0-9+#.]+$")
+
+# 只在明确"数量/占比"语境下才当实体的词（避免普通问答被误路由）
+TERMS = ["FastAPI", "Docker", "硕士", "本科", "博士", "评测", "测评", "标注", "部署", "上线",
+         "前端", "Vue", "React", "Java", "数据清洗", "清洗", "多轮", "对话", "知识库",
+         "工作流", "Workflow", "SQL", "Python", "RAG", "Agent", "智能体", "LangChain",
+         "Dify", "Coze", "扣子", "MCP", "n8n", "实习"]
+
+FIELD_INTENTS = [
+    ("job_type_A", re.compile(r"(非\s*Coding|型\s*A|类型\s*A)")),
+    ("job_type_B", re.compile(r"(要写代码|型\s*B|类型\s*B)")),
+]
+
+DIST_INTENTS = [
+    ("city_dist", re.compile(r"(城市|地区).*(分布|占比)|哪些城市|城市分布")),
+    ("education_dist", re.compile(r"学历.*(分布|占比)|学历分布")),
+    ("source_dist", re.compile(r"(渠道|来源).*(分布|占比)|渠道分布|来源分布")),
+    ("skill_dist", re.compile(r"(技能|技术栈).*(分布|最多|排名)|哪些技能|技能分布")),
+    ("experience_dist", re.compile(r"经验.*(分布|占比)|工作年限")),
+    ("salary_dist", re.compile(r"薪(资|酬).*(分布|区间|范围|水平)|薪资分布")),
+]
+
+SALARY_INTENTS = [
+    ("salary_max", re.compile(r"最高.*(薪|工资)|薪资最高|工资最高")),
+    ("salary_avg", re.compile(r"平均.*(薪|工资)|薪资平均")),
+]
+
+
+def normalize_term(t: str) -> str:
+    return t.strip().strip("，。？?；;：:")
+
+
+def detect_intent(question: str):
+    """返回 intent dict 或 None（None = 不路由，走检索）。"""
+    q = question.strip()
+    ql = q.lower()
+
+    # 1) 来源/渠道、城市、学历「哪个最多」
+    if re.search(r"哪个(渠道|来源)|(渠道|来源).*最多|最多.*(渠道|来源)", q):
+        return {"kind": "group_top", "field": "source", "label": "来源渠道最多",
+                "top_label": "渠道"}
+    if re.search(r"哪个城市|哪座城市|城市.*最多", q):
+        return {"kind": "group_top", "field": "city", "label": "城市最多", "top_label": "城市"}
+    if re.search(r"哪个学历|学历.*最多", q):
+        return {"kind": "group_top", "field": "education", "label": "学历最多",
+                "top_label": "学历"}
+
+    # 2) 薪资聚合
+    for kind, pat in SALARY_INTENTS:
+        if pat.search(q):
+            return {"kind": kind, "label": "薪资" + ("最高" if kind == "salary_max" else "平均")}
+    for kind, pat in DIST_INTENTS:
+        if pat.search(q):
+            return {"kind": kind, "label": kind}
+
+    # 3) 实习（必须早于「实习」当作普通词）
+    if re.search(r"实习", q) and COUNT_HINT.search(q):
+        return {"kind": "field_count", "field": "is_intern", "value": True,
+                "label": "明确写了实习"}
+
+    # 4) 岗位类型
+    for kind, pat in FIELD_INTENTS:
+        if pat.search(q) and COUNT_HINT.search(q):
+            return {"kind": "field_count", "field": "job_type",
+                    "value": "A" if kind.endswith("A") else "B", "label": kind}
+
+    # 5) 引号里的词：「评测」或「测评」
+    quoted = [normalize_term(x) for x in QUOTED.findall(q)]
+    if quoted and (COUNT_HINT.search(q) or "提到" in q):
+        return {"kind": "text_count", "terms": quoted, "mode": "any",
+                "label": "或".join(quoted)}
+
+    # 6) 括号里的枚举：前端框架（前端/Vue/React）
+    m = re.search(r"[（(]([^）)]{2,40})[）)]", q)
+    if m and COUNT_HINT.search(q):
+        parts = [normalize_term(x) for x in re.split(r"[/、,，]", m.group(1)) if normalize_term(x)]
+        if parts:
+            return {"kind": "text_count", "terms": parts, "mode": "any",
+                    "label": "或".join(parts)}
+
+    # 7) 题面里出现的已知实体（FastAPI / Docker / 硕士 / Java / SQL ...）
+    if COUNT_HINT.search(q):
+        hits = [t for t in TERMS if t.lower() in ql]
+        # 去掉被更长词包含的短词（如「数据清洗」命中时不要再算「清洗」）
+        hits = [h for h in hits if not any(h != o and h in o for o in hits)]
+        if hits:
+            return {"kind": "text_count", "terms": hits, "mode": "any",
+                    "label": "或".join(hits)}
+        if re.search(r"岗位.*(多少|几条|数量)|一共.*(多少|几条)|总共有", q):
+            return {"kind": "total", "label": "岗位总数"}
+    return None
+
+
+def _text_clause(term: str):
+    """中文用 LIKE（子串即语义）；英文词用 REGEXP 卡词边界，
+    避免 SQL 命中 MySQL、Java 命中 JavaScript。"""
+    if LATIN_WORD.match(term):
+        pat = r"(^|[^a-z0-9])" + re.escape(term.lower()) + r"([^a-z0-9]|$)"
+        return func.lower(Job.text).op("REGEXP")(pat)
+    return Job.text.ilike(f"%{term}%")
+
+
+def _base(s, dataset: str):
+    return s.query(Job).filter(Job.dataset == dataset)
+
+
+def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
+    """在 SQL 层执行意图，返回 {n, total, pct, text, sql, ...}。"""
+    with session_scope(url) as s:
+        total = _base(s, dataset).count()
+        kind = intent["kind"]
+        out = {"kind": kind, "total": total, "label": intent.get("label", "")}
+
+        if kind == "total":
+            out.update(n=total)
+        elif kind == "text_count":
+            from sqlalchemy import or_
+            clauses = [_text_clause(t) for t in intent["terms"]]
+            cond = or_(*clauses) if intent.get("mode", "any") == "any" else None
+            q = _base(s, dataset)
+            if cond is not None:
+                q = q.filter(cond)
+            else:
+                for c in clauses:
+                    q = q.filter(c)
+            out.update(n=q.count())
+            out["sql"] = f"SELECT COUNT(*) FROM jobs WHERE dataset='{dataset}' AND (" + \
+                         " OR ".join(f"text LIKE '%{t}%'" for t in intent["terms"]) + ")"
+        elif kind == "field_count":
+            col = getattr(Job, intent["field"])
+            out.update(n=_base(s, dataset).filter(col == intent["value"]).count())
+            out["sql"] = f"SELECT COUNT(*) FROM jobs WHERE dataset='{dataset}' AND {intent['field']}={intent['value']!r}"
+        elif kind == "group_top":
+            col = getattr(Job, intent["field"])
+            rows = (s.query(col, func.count(Job.id)).filter(Job.dataset == dataset)
+                    .group_by(col).order_by(func.count(Job.id).desc()).limit(5).all())
+            top = rows[0] if rows else (None, 0)
+            out.update(n=top[1], top=top[0], rows=[[r[0], r[1]] for r in rows],
+                       top_label=intent.get("top_label", "渠道"))
+            out["sql"] = f"SELECT {intent['field']}, COUNT(*) FROM jobs WHERE dataset='{dataset}' GROUP BY {intent['field']} ORDER BY 2 DESC"
+        elif kind in ("salary_max", "salary_avg", "salary_dist"):
+            q = _base(s, dataset).filter(Job.salary_min.isnot(None))
+            if kind == "salary_max":
+                job = q.order_by(Job.salary_max.desc()).first()
+                out.update(n=1, top_title=job.title if job else "", top_company=job.company if job else "",
+                           top_salary=job.salary_max if job else None)
+            else:
+                vals = [(r.salary_min + (r.salary_max or r.salary_min)) / 2 for r in q.all()]
+                out.update(n=len(vals), avg=round(sum(vals) / len(vals), 2) if vals else None,
+                           med=round(median(vals), 2) if vals else None,
+                           min=min(vals) if vals else None, max=max(vals) if vals else None)
+            out["sql"] = f"SELECT salary_min, salary_max FROM jobs WHERE dataset='{dataset}' AND salary_min IS NOT NULL"
+        elif kind.endswith("_dist"):
+            field = {"city_dist": "city", "education_dist": "education", "source_dist": "source",
+                     "experience_dist": "experience_min", "skill_dist": None}.get(kind)
+            if kind == "skill_dist":
+                rows = (s.query(JobSkill.skill, func.count(JobSkill.job_id))
+                        .join(Job, Job.id == JobSkill.job_id)
+                        .filter(Job.dataset == dataset)
+                        .group_by(JobSkill.skill).order_by(func.count(JobSkill.job_id).desc())
+                        .limit(15).all())
+            else:
+                col = getattr(Job, field)
+                rows = (s.query(col, func.count(Job.id)).filter(Job.dataset == dataset)
+                        .group_by(col).order_by(func.count(Job.id).desc()).limit(15).all())
+            out.update(rows=[[r[0], r[1]] for r in rows])
+            out["sql"] = f"SELECT {field or 'skill'}, COUNT(*) FROM jobs WHERE dataset='{dataset}' GROUP BY 1 ORDER BY 2 DESC"
+        else:
+            raise ValueError(f"unknown intent: {kind}")
+
+    n = out.get("n") or 0
+    out["pct"] = round(n / total * 100, 1) if total else 0.0
+    out["text"] = render(out)
+    return out
+
+
+def render(out: dict) -> str:
+    kind, n, total, pct = out["kind"], out.get("n") or 0, out["total"], out["pct"]
+    if kind == "total":
+        return f"当前语料共 {total} 条岗位。"
+    if kind == "group_top":
+        return f"{out.get('top_label', '渠道')}最多的是 {out.get('top')}，共 {n} 条，占 {pct}%。"
+    if kind == "salary_max":
+        return (f"薪资最高的是「{out.get('top_title')}」（{out.get('top_company')}），"
+                f"上限 {out.get('top_salary')} 万/月；有薪资数据的岗位 {out['total']} 条中筛选。")
+    if kind == "salary_avg":
+        return (f"有薪资数据的 {n} 条岗位，平均月薪 {out.get('avg')} 万，中位数 {out.get('med')} 万，"
+                f"区间 {out.get('min')}–{out.get('max')} 万。")
+    if kind == "salary_dist":
+        return (f"有薪资数据的 {n} 条岗位，中位月薪 {out.get('med')} 万，"
+                f"平均 {out.get('avg')} 万，区间 {out.get('min')}–{out.get('max')} 万。")
+    if kind.endswith("_dist"):
+        top = "、".join(f"{r[0]}({r[1]}条)" for r in (out.get("rows") or [])[:5])
+        return f"分布前五：{top}。"
+    label = out.get("label") or "符合条件"
+    return f"「{label}」的岗位共 {n} 条，占 {pct}%。"
+
+
+# ---------------- 纯 Python 口径（评测 gold 用，独立于 SQL 实现） ----------------
+def py_text_has(text: str, term: str) -> bool:
+    if LATIN_WORD.match(term):
+        if re.search(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", text, re.I):
+            return True
+        return False
+    return term in text
+
+
+def py_count(rows, intent):
+    kind = intent["kind"]
+    total = len(rows)
+    if kind == "total":
+        n = total
+    elif kind == "text_count":
+        def hit(r):
+            return any(py_text_has(r["text"], t) for t in intent["terms"])
+        n = sum(1 for r in rows if hit(r))
+    elif kind == "field_count":
+        n = sum(1 for r in rows if r.get(intent["field"]) == intent["value"])
+    elif kind == "group_top":
+        n = Counter(r.get(intent["field"]) for r in rows).most_common(1)[0][1]
+    else:
+        n = 0
+    return n, total, round(n / total * 100, 1) if total else 0.0

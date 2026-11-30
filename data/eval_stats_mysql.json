@@ -1,0 +1,496 @@
+{
+ "gold": [
+  {
+   "num": 21,
+   "question": "提到 FastAPI 的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "FastAPI"
+    ],
+    "mode": "any",
+    "label": "FastAPI"
+   },
+   "n": 2,
+   "total": 229,
+   "pct": 0.9,
+   "rule": {
+    "all": [
+     "2"
+    ],
+    "any": [
+     "0.9"
+    ]
+   },
+   "standard_410": "11 条（2.7%）"
+  },
+  {
+   "num": 22,
+   "question": "提到 Docker 的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "Docker"
+    ],
+    "mode": "any",
+    "label": "Docker"
+   },
+   "n": 4,
+   "total": 229,
+   "pct": 1.7,
+   "rule": {
+    "all": [
+     "4"
+    ],
+    "any": [
+     "1.7"
+    ]
+   },
+   "standard_410": "19 条（4.6%）"
+  },
+  {
+   "num": 23,
+   "question": "要求硕士学历的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "硕士"
+    ],
+    "mode": "any",
+    "label": "硕士"
+   },
+   "n": 65,
+   "total": 229,
+   "pct": 28.4,
+   "rule": {
+    "all": [
+     "65"
+    ],
+    "any": [
+     "28.4"
+    ]
+   },
+   "standard_410": "134 条（32.7%）"
+  },
+  {
+   "num": 24,
+   "question": "明确写了「实习」的岗位有多少条？（intern 标记）",
+   "intent": {
+    "kind": "field_count",
+    "field": "is_intern",
+    "value": true,
+    "label": "明确写了实习"
+   },
+   "n": 61,
+   "total": 229,
+   "pct": 26.6,
+   "rule": {
+    "all": [
+     "61"
+    ],
+    "any": [
+     "26.6"
+    ]
+   },
+   "standard_410": "106 条（25.9%）"
+  },
+  {
+   "num": 25,
+   "question": "提到「评测」或「测评」的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "评测",
+     "测评"
+    ],
+    "mode": "any",
+    "label": "评测或测评"
+   },
+   "n": 39,
+   "total": 229,
+   "pct": 17.0,
+   "rule": {
+    "all": [
+     "39"
+    ],
+    "any": [
+     "17.0"
+    ]
+   },
+   "standard_410": "71 条（17.3%）"
+  },
+  {
+   "num": 26,
+   "question": "提到「标注」的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "标注"
+    ],
+    "mode": "any",
+    "label": "标注"
+   },
+   "n": 35,
+   "total": 229,
+   "pct": 15.3,
+   "rule": {
+    "all": [
+     "35"
+    ],
+    "any": [
+     "15.3"
+    ]
+   },
+   "standard_410": "47 条（11.5%）"
+  },
+  {
+   "num": 27,
+   "question": "提到「部署」或「上线」的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "部署",
+     "上线"
+    ],
+    "mode": "any",
+    "label": "部署或上线"
+   },
+   "n": 64,
+   "total": 229,
+   "pct": 27.9,
+   "rule": {
+    "all": [
+     "64"
+    ],
+    "any": [
+     "27.9"
+    ]
+   },
+   "standard_410": "140 条（34.1%）"
+  },
+  {
+   "num": 28,
+   "question": "提到前端框架（前端 / Vue / React）的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "前端",
+     "Vue",
+     "React"
+    ],
+    "mode": "any",
+    "label": "前端或Vue或React"
+   },
+   "n": 13,
+   "total": 229,
+   "pct": 5.7,
+   "rule": {
+    "all": [
+     "13"
+    ],
+    "any": [
+     "5.7"
+    ]
+   },
+   "standard_410": "42 条（10.2%）"
+  },
+  {
+   "num": 29,
+   "question": "提到 Java 的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "Java"
+    ],
+    "mode": "any",
+    "label": "Java"
+   },
+   "n": 27,
+   "total": 229,
+   "pct": 11.8,
+   "rule": {
+    "all": [
+     "27"
+    ],
+    "any": [
+     "11.8"
+    ]
+   },
+   "standard_410": "67 条（16.3%）"
+  },
+  {
+   "num": 30,
+   "question": "提到「数据清洗」或「清洗」的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "数据清洗",
+     "清洗"
+    ],
+    "mode": "any",
+    "label": "数据清洗或清洗"
+   },
+   "n": 30,
+   "total": 229,
+   "pct": 13.1,
+   "rule": {
+    "all": [
+     "30"
+    ],
+    "any": [
+     "13.1"
+    ]
+   },
+   "standard_410": "44 条（10.7%）"
+  },
+  {
+   "num": 31,
+   "question": "提到「多轮」或「对话」的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "多轮",
+     "对话"
+    ],
+    "mode": "any",
+    "label": "多轮或对话"
+   },
+   "n": 10,
+   "total": 229,
+   "pct": 4.4,
+   "rule": {
+    "all": [
+     "10"
+    ],
+    "any": [
+     "4.4"
+    ]
+   },
+   "standard_410": "35 条（8.5%）"
+  },
+  {
+   "num": 32,
+   "question": "提到「知识库」的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "知识库"
+    ],
+    "mode": "any",
+    "label": "知识库"
+   },
+   "n": 17,
+   "total": 229,
+   "pct": 7.4,
+   "rule": {
+    "all": [
+     "17"
+    ],
+    "any": [
+     "7.4"
+    ]
+   },
+   "standard_410": "56 条（13.7%）"
+  },
+  {
+   "num": 33,
+   "question": "提到「工作流」或 Workflow 的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "工作流"
+    ],
+    "mode": "any",
+    "label": "工作流"
+   },
+   "n": 10,
+   "total": 229,
+   "pct": 4.4,
+   "rule": {
+    "all": [
+     "10"
+    ],
+    "any": [
+     "4.4"
+    ]
+   },
+   "standard_410": "51 条（12.4%）"
+  },
+  {
+   "num": 34,
+   "question": "提到 SQL 的岗位有多少条？",
+   "intent": {
+    "kind": "text_count",
+    "terms": [
+     "SQL"
+    ],
+    "mode": "any",
+    "label": "SQL"
+   },
+   "n": 11,
+   "total": 229,
+   "pct": 4.8,
+   "rule": {
+    "all": [
+     "11"
+    ],
+    "any": [
+     "4.8"
+    ]
+   },
+   "standard_410": "39 条（9.5%）"
+  },
+  {
+   "num": 35,
+   "question": "样本里哪个渠道贡献的岗位最多？有多少条？",
+   "intent": {
+    "kind": "group_top",
+    "field": "source",
+    "label": "来源渠道最多",
+    "top_label": "渠道"
+   },
+   "n": 152,
+   "total": 229,
+   "pct": 66.4,
+   "rule": {
+    "all": [
+     "152"
+    ],
+    "any": [
+     "66.4"
+    ]
+   },
+   "standard_410": "51job，287 条（70.0%）"
+  }
+ ],
+ "arms": {
+  "sql": {
+   "passed": 15,
+   "n": 15,
+   "seconds": 0.2,
+   "records": [
+    {
+     "num": 21,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「FastAPI」的岗位共 2 条，占 0.9%。",
+     "ms_retrieval": 0,
+     "ms": 92
+    },
+    {
+     "num": 22,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「Docker」的岗位共 4 条，占 1.7%。",
+     "ms_retrieval": 0,
+     "ms": 11
+    },
+    {
+     "num": 23,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「硕士」的岗位共 65 条，占 28.4%。",
+     "ms_retrieval": 0,
+     "ms": 6
+    },
+    {
+     "num": 24,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「明确写了实习」的岗位共 61 条，占 26.6%。",
+     "ms_retrieval": 0,
+     "ms": 3
+    },
+    {
+     "num": 25,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「评测或测评」的岗位共 39 条，占 17.0%。",
+     "ms_retrieval": 0,
+     "ms": 6
+    },
+    {
+     "num": 26,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「标注」的岗位共 35 条，占 15.3%。",
+     "ms_retrieval": 0,
+     "ms": 4
+    },
+    {
+     "num": 27,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「部署或上线」的岗位共 64 条，占 27.9%。",
+     "ms_retrieval": 0,
+     "ms": 5
+    },
+    {
+     "num": 28,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「前端或Vue或React」的岗位共 13 条，占 5.7%。",
+     "ms_retrieval": 0,
+     "ms": 24
+    },
+    {
+     "num": 29,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「Java」的岗位共 27 条，占 11.8%。",
+     "ms_retrieval": 0,
+     "ms": 11
+    },
+    {
+     "num": 30,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「数据清洗或清洗」的岗位共 30 条，占 13.1%。",
+     "ms_retrieval": 0,
+     "ms": 6
+    },
+    {
+     "num": 31,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「多轮或对话」的岗位共 10 条，占 4.4%。",
+     "ms_retrieval": 0,
+     "ms": 6
+    },
+    {
+     "num": 32,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「知识库」的岗位共 17 条，占 7.4%。",
+     "ms_retrieval": 0,
+     "ms": 4
+    },
+    {
+     "num": 33,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「工作流」的岗位共 10 条，占 4.4%。",
+     "ms_retrieval": 0,
+     "ms": 5
+    },
+    {
+     "num": 34,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "「SQL」的岗位共 11 条，占 4.8%。",
+     "ms_retrieval": 0,
+     "ms": 12
+    },
+    {
+     "num": 35,
+     "passed": true,
+     "detail": "命中 1 个",
+     "answer": "渠道最多的是 51job，共 152 条，占 66.4%。",
+     "ms_retrieval": 0,
+     "ms": 3
+    }
+   ]
+  }
+ },
+ "chunks": 0
+}

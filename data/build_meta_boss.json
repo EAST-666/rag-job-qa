@@ -1,0 +1,8 @@
+{
+ "db": "D:\\bangong\\BossHunter\\data\\bosshunter.db",
+ "raw_rows": 1207,
+ "kept": 1205,
+ "dropped_short": 2,
+ "elapsed_sec": 0.71,
+ "note": "BOSS 直聘抓取样本，仅用于 SQL 大样本演示；experience/education 列混有「5天/周」「3个月」等实习周期，识别不出的记 NULL/未写"
+}

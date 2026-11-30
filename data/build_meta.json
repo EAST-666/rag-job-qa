@@ -1,0 +1,49 @@
+{
+ "src_dir": "D:\\bangong\\job-hunting\\W2\\01_知识库文档",
+ "files": {
+  "01_AI应用开发_Agent与RAG.txt": 45,
+  "02_提示词与评测.txt": 45,
+  "03_实施交付与解决方案.txt": 45,
+  "04_AI产品与运营.txt": 45,
+  "05_测试与质量.txt": 12,
+  "06_数据与算法.txt": 23,
+  "07_AIGC与内容创作.txt": 4,
+  "08_平台与技术支持.txt": 7,
+  "09_其他岗位.txt": 4
+ },
+ "raw_blocks": 230,
+ "kept": 229,
+ "drops": {
+  "empty": 0,
+  "short": 0,
+  "no_title": 0
+ },
+ "dup_removed": 1,
+ "elapsed_sec": 0.18,
+ "fields": [
+  "dataset",
+  "source_file",
+  "title",
+  "company",
+  "source",
+  "job_type",
+  "is_intern",
+  "city",
+  "district",
+  "salary_text",
+  "salary_min",
+  "salary_max",
+  "salary_unit",
+  "education",
+  "experience_min",
+  "experience_max",
+  "experience_text",
+  "skills",
+  "text",
+  "raw_len"
+ ],
+ "salary_unit_note": "salary_min/max 统一为万元/月；元/天按 21.75 天/月折算；>100 视为年薪并除以 12",
+ "filter_note": "空正文/短于 80 字丢弃；同 company+title 去重保留正文最长者；技能按 ragjob/skills.py 词表匹配",
+ "out": "D:\\bangong\\job-hunting\\rag-job-qa\\data\\jds.jsonl",
+ "corpus_out": "D:\\bangong\\job-hunting\\rag-job-qa\\data\\corpus_230.json"
+}

@@ -24,17 +24,40 @@
 - **B 类（5 题）**：语料里没有，看会不会拒答。例：字节跳动杭州办公室在第几层楼
 - **C 类（5 题）**：语料只写了一半，看会不会承认不确定。例：没写学历要求是不是就不卡学历
 
-## 怎么跑
+## 怎么跑（2026-11-30 升级版）
+
+依赖：Python 3.12；MySQL 与 Redis 都是**可选**（不配也能跑，走 SQLite + 无缓存）。
 
 ```bash
+# 0) 装依赖；key 放 key.txt（只写 key，不带引号、不要 BOM），或 export RAG_API_KEY_FILE=...
 pip install -r requirements.txt
-# key 放在 key.txt 里（只写 key，不带引号、不要 BOM），或用环境变量指定路径
-export RAG_API_KEY_FILE=/path/to/key.txt
 
-python eval_20q.py --limit 3              # 先跑 3 题
-python eval_20q.py                        # 全量 20 题（纯 BM25）
-python eval_20q.py --retriever hybrid     # 全量 20 题（混合召回）
-python tools/eval_recall.py               # 只测召回，不调 API
+# 1) 语料：把 W2 的 229 条真实 JD 切成 JSONL 与检索块（BOSS 库可另导一份，可选）
+python tools/build_jds.py
+python tools/build_boss_jds.py
+
+# 2) 建表 + 导入（不设 DATABASE_URL 就用本地 SQLite；MySQL 走 SQLAlchemy）
+export DATABASE_URL='mysql+pymysql://root@127.0.0.1:3307/job_qa?charset=utf8mb4'
+python tools/init_db.py --drop
+python tools/import_jds.py --files data/jds.jsonl      --dataset w2_230
+python tools/import_jds.py --files data/jds_boss.jsonl --dataset boss_1207
+
+# 3) 统计类评测：改前只能靠检索（0/15），改后走 SQL（15/15）
+python tools/eval_stats.py --arms bm25 vector --out data/eval_stats_before.json
+python tools/eval_stats.py --arms sql         --out data/eval_stats.json
+
+# 4) 召回评测：numpy 与 FAISS 两后端（逐题结果应完全一致）
+python tools/eval_recall.py --backend numpy --out data/recall_numpy.json
+python tools/eval_recall.py --backend faiss --out data/recall_faiss.json
+
+# 5) 端到端 20 题（调 LLM）：本地检索 / LangChain 引擎 / FAISS 后端 / Redis 缓存两轮
+python eval_20q.py --retriever hybrid --out data/eval20q_hybrid_before.json
+python eval_20q.py --retriever hybrid --engine langchain --out data/eval20q_lc_after.json
+python eval_20q.py --retriever hybrid --backend faiss --cache --repeat 2 --out data/eval20q_cache.json
+
+# 6) 自然语言统计问答（自动路由到 SQL）
+python tools/ask.py "提到 Python 的岗位有多少条？"
+python tools/ask.py "薪资最高的岗位是什么？" --dataset boss_1207
 ```
 
 不花钱的玩法：
@@ -130,6 +153,12 @@ tools/build_report.py 导成 xlsx
 ## 语料
 
 410 条杭州 AI 岗位 JD，来自 5 个渠道（24365、实习僧、51job、BOSS 截图、手工读的几条），去重并剔掉销售/硬件/算法岗后，按方向分成 10 份文档。语料里有公司名和联系方式，不放仓库里，脚本用 `RAG_CORPUS` 环境变量指到自己的数据。
+
+## 2026-11-30 升级说明（口径变更，先看这条）
+
+- 原 410 条语料（`corpus_v3.json`）随 DSH 11-28 版本更新删除，已无法恢复。现基线改用 `W2\01_知识库文档` 重建的 **230 条实存子集（229 条有效）**：01–04 各族被截到 45 条，来源/技能分布有偏，旧 README 里的数字不可直接与新数字对比。
+- 新增：SQL 字段索引层 + 统计/聚合路由（`ragjob/{db,stats}.py`、`tools/eval_stats.py`）、FAISS 向量后端（`--backend faiss`）、LangChain 检索分支（`--engine langchain`）、Redis 缓存（`--cache`，不可用时降级内存字典）。
+- 实测数字（改前→改后）、语料偏差、复跑命令见 `docs/upgrade-report.md`。
 
 ## 背景
 
