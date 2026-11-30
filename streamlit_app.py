@@ -23,6 +23,7 @@ os.environ.setdefault("RAG_CORPUS", str(DATA / ("corpus_all.json" if (DATA / "co
 os.environ.setdefault("RAG_VECTOR_CACHE", str(DATA / "vectors_all.npy"))
 os.environ.setdefault("RAG_FAISS_INDEX", str(DATA / "faiss_all.index"))
 
+BUILD_TAG = "2026-11-30-t2"
 st.set_page_config(page_title="岗位知识库问答 · 在线 Demo", page_icon="🔎", layout="wide")
 
 # 隐藏 Streamlit 自带的英文按钮（表格工具条、输入框英文提示），页面上只留中文
@@ -125,6 +126,7 @@ with st.sidebar:
         help="229 条是写评测报告时的口径；全量把 BOSS 库也并进来，干扰项多，指标会下降。",
     )
     st.caption("229 条 = 原评测口径；全量 = 229 + BOSS 库 1186 条真实 JD。干扰项变多，Recall 会下降，两个数都留着。")
+    st.caption(f"构建 {BUILD_TAG}")
     with st.expander("这个 demo 在做什么"):
         st.markdown(
             "- 检索：BM25 + 向量（bge-small-zh）+ RRF 2:1 融合\n"
