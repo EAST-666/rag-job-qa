@@ -41,3 +41,4 @@ data/query_log.jsonl
 !data/vectors_all.npy
 !data/faiss_230.index
 !data/faiss_all.index
+.streamlit/secrets.toml
