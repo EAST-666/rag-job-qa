@@ -15,7 +15,7 @@ from sqlalchemy import func, not_
 
 from . import config
 from .db import Job, JobSkill, session_scope
-from .skills import DUTY_SKILLS, TECH_STACK
+from .skills import DUTY_SKILLS, TECH_STACK, TECH_STACK_CAP, TECH_STACK_HARD
 
 COUNT_HINT = re.compile(r"多少条|几条|多少个|条数|数量|占比|比例|占多少|有多少")
 QUOTED = re.compile(r"[「“\"]([^」”\"]{1,20})[」”\"]")
@@ -183,9 +183,11 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
                 qtext = intent.get("q") or intent.get("raw") or ""
                 want_tech = bool(re.search(r"技术栈|技术|框架|工具链|会哪些|用什么|技能", qtext))
                 if want_tech:
-                    rows = _tech_stack_rows(s, dataset, 15)
+                    rows = _tech_stack_rows(s, dataset, 12, TECH_STACK_HARD)
+                    cap = _tech_stack_rows(s, dataset, 6, TECH_STACK_CAP)
                     out["scope"] = "tech"
-                    out["label"] = "具体技术栈"
+                    out["label"] = "具体技术栈（语言/框架/工具）"
+                    out["cap_rows"] = [[r[0], r[1]] for r in cap]
                 else:
                     out["scope"] = "all"
                 rows = rows[:15]
@@ -210,13 +212,13 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
 
 
 
-def _tech_stack_rows(s, dataset: str, limit: int = 15):
+def _tech_stack_rows(s, dataset: str, limit: int = 15, stack=None):
     """按 TECH_STACK 词表统计「提到该技术的岗位数」，返回 [(技术名, 岗位数)]。"""
     from .db import Job as _Job
     texts = [r[0] or "" for r in s.query(_Job.text).filter(_Job.dataset == dataset).all()]
     low = [t.lower() for t in texts]
     rows = []
-    for name, syns in TECH_STACK.items():
+    for name, syns in (stack or TECH_STACK_HARD).items():
         pats = [x.lower() for x in syns]
         n = sum(1 for t in low if any(p in t for p in pats))
         if n:
@@ -242,6 +244,13 @@ def render(out: dict) -> str:
                 f"平均 {out.get('avg')} 万，区间 {out.get('min')}–{out.get('max')} 万。")
     if kind.endswith("_dist"):
         top = "、".join(f"{r[0]}({r[1]}条)" for r in (out.get("rows") or [])[:5])
+        hard = "、".join(f"{k}({v}条)" for k, v in out.get("rows", [])[:8])
+        cap = "、".join(f"{k}({v}条)" for k, v in out.get("cap_rows", [])[:4])
+        if out.get("scope") == "tech" and hard:
+            msg = f"具体技术栈（语言/框架/工具）：{hard}。"
+            if cap:
+                msg += f"\n另有能力类关键词（不是具体技术名）：{cap}。"
+            return msg
         return f"分布前五：{top}。"
     label = out.get("label") or "符合条件"
     return f"「{label}」的岗位共 {n} 条，占 {pct}%。"
