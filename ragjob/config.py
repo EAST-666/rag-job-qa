@@ -18,7 +18,8 @@ _REBUILT_CORPUS = ROOT / "data" / "corpus_230.json"
 CORPUS = Path(os.getenv("RAG_CORPUS", str(_LEGACY_CORPUS if _LEGACY_CORPUS.exists() else _REBUILT_CORPUS)))
 # W2 与仓库同级；2026-11-30 目录从「求职」整体搬到「job-hunting」，这里按相对位置找，不写死盘符
 _W2 = ROOT.parent / "W2" / "01_知识库文档"
-_DEFAULT_STATS = _W2 / "10_岗位画像统计汇总.txt"
+_REPO_STATS = ROOT / "data" / "stats_230.txt"
+_DEFAULT_STATS = _REPO_STATS if _REPO_STATS.exists() else _W2 / "10_岗位画像统计汇总.txt"
 STATS_DOC = Path(os.getenv("RAG_STATS_DOC", str(_DEFAULT_STATS)))
 QUESTIONS = ROOT / "data" / "questions.json"
 KEY_FILE = Path(os.getenv("RAG_API_KEY_FILE", ROOT / "key.txt"))
