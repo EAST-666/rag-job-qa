@@ -34,3 +34,10 @@ data/corpus_230.json
 agg_split.json
 logs_streamlit.*
 data/query_log.jsonl
+# 在线 demo 需要：语料、向量、索引、SQLite 库都随仓库走（体积 ~22MB）
+!data/job_qa.db
+!data/corpus_230.json
+!data/vectors_230.npy
+!data/vectors_all.npy
+!data/faiss_230.index
+!data/faiss_all.index

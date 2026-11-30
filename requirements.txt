@@ -1,6 +1,9 @@
-﻿fastembed>=0.9.1
+fastembed>=0.9.1
 numpy>=2.0
 requests>=2.31
 openpyxl>=3.1
 streamlit>=1.36
 pandas>=2.2
+faiss-cpu>=1.7.4
+SQLAlchemy>=2.0
+PyYAML>=6.0

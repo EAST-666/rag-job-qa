@@ -23,7 +23,20 @@ os.environ.setdefault("RAG_CORPUS", str(DATA / ("corpus_all.json" if (DATA / "co
 os.environ.setdefault("RAG_VECTOR_CACHE", str(DATA / "vectors_all.npy"))
 os.environ.setdefault("RAG_FAISS_INDEX", str(DATA / "faiss_all.index"))
 
-st.set_page_config(page_title="岗位知识库问答 · Demo", page_icon="🔎", layout="wide")
+st.set_page_config(page_title="岗位知识库问答 · 在线 Demo", page_icon="🔎", layout="wide")
+
+# 隐藏 Streamlit 自带的英文按钮（表格工具条、输入框英文提示），页面上只留中文
+st.markdown(
+    """
+    <style>
+    [data-testid="stElementToolbar"] {display: none !important;}   /* 表格右上角 Show/hide columns 等 */
+    [data-testid="InputInstructions"] {display: none !important;}  /* 输入框下 "Press Enter to apply" */
+    [data-testid="stToolbar"] {visibility: hidden !important;}     /* 右上角 Deploy / 三点菜单 */
+    [data-testid="stHeader"] [data-testid="stBaseButton-header"] {display: none !important;}  /* 顶部 Deploy 按钮 */
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 class _VecShim:
@@ -39,6 +52,7 @@ CORPORA = {
     "all": {"corpus": "corpus_all.json", "vectors": "vectors_all.npy", "index": "faiss_all.index",
             "label": "全量 1415 条（W2 + BossHunter）"},
 }
+DATASETS = {"w2_230": "W2 语料（229 条）", "boss_1207": "BOSS 库（1207 条）"}
 
 
 @st.cache_resource(show_spinner="首次启动：切段 + 建索引（约 1 分钟）…")
@@ -57,12 +71,12 @@ def load_all(mode: str = "w2_230"):
 
     chunks = build_chunks()
     bm25 = BM25Index(chunks)
-    retrieval = "BM25 + 向量(bge-small-zh) + RRF"
+    retrieval = "BM25 + 向量(bge-small-zh) + RRF 融合"
     try:
         vec = VectorIndex(chunks, backend="faiss")
     except Exception as exc:  # 模型下不动/onnx 缺失时降级，不挡住页面
         vec = _VecShim()
-        retrieval = f"BM25 单路（向量不可用：{type(exc).__name__}）"
+        retrieval = f"仅 BM25（向量不可用：{type(exc).__name__}）"
     retriever = HybridRetriever(bm25, vec)
     return chunks, bm25, vec, retriever, retrieval
 
@@ -76,34 +90,66 @@ def api_key():
     return os.getenv("DEEPSEEK_API_KEY") or ""
 
 
-mode = st.sidebar.radio("语料范围", list(CORPORA), format_func=lambda k: CORPORA[k]["label"], index=0)
-st.sidebar.caption("229 条是原评测口径；全量含 BossHunter 1186 条真实 JD，干扰项更多，Recall 会下降 —— 两个数都要会解释。")
-
-
 def hit_rows(chunks, hits):
     rows = []
     for rank, (score, idx) in enumerate(hits, 1):
         c = chunks[idx]
-        rows.append({"#": rank, "分数": round(float(score), 4), "岗位": c.get("title", ""),
-                     "公司": c.get("company", ""), "来源": c.get("src", ""), "段落": c.get("part", 0)})
+        rows.append({"名次": rank, "相似度": round(float(score), 4), "岗位": c.get("title", ""),
+                     "公司": c.get("company", ""), "来源": c.get("src", ""), "第几段": c.get("part", 0)})
     return rows
 
+
+with st.sidebar:
+    st.subheader("语料范围")
+    mode = st.radio(
+        "语料范围",
+        list(CORPORA),
+        format_func=lambda k: CORPORA[k]["label"],
+        index=0,
+        label_visibility="collapsed",
+        help="229 条是写评测报告时的口径；全量把 BOSS 库也并进来，干扰项多，指标会下降。",
+    )
+    st.caption("229 条 = 原评测口径；全量 = 229 + BOSS 库 1186 条真实 JD。干扰项变多，Recall 会下降，两个数都留着。")
+    with st.expander("这个 demo 在做什么"):
+        st.markdown(
+            "- 检索：BM25 + 向量（bge-small-zh）+ RRF 2:1 融合\n"
+            "- 统计类问题（多少条、占比、最高薪）走 SQL，不走检索\n"
+            "- 每次问答写一行日志到 `data/query_log.jsonl`\n"
+            "- 代码：[rag-job-qa](https://github.com/EAST-666/rag-job-qa)"
+        )
 
 chunks, bm25, vec, retriever, retrieval = load_all(mode)
 total_jobs = len({(c.get("title"), c.get("company")) for c in chunks})
 
-st.title("岗位知识库问答 · RAG Demo")
-st.caption(f"当前语料：{CORPORA[mode]['label']}　·　{total_jobs} 个岗位 / {len(chunks)} 个片段　·　{retrieval}　·　统计类问题走 SQL")
+st.title("岗位知识库问答 · 在线 Demo")
+st.caption(
+    f"当前语料：{CORPORA[mode]['label']}　·　{total_jobs} 个岗位 / {len(chunks)} 个片段"
+    f"　·　{retrieval}　·　统计类问题走 SQL"
+)
 
 tab_ask, tab_trace, tab_log, tab_eval = st.tabs(["💬 问答", "🔍 检索过程", "🧾 查询日志", "📊 评测结果"])
 
 with tab_ask:
-    q = st.text_input("问点什么（岗位要求 / 技能分布 / 多少条这类统计）",
-                      value="杭州 AI 应用岗一般要什么技能？")
-    col1, col2, col3 = st.columns([1, 1, 3])
-    use_llm = col1.checkbox("调用大模型生成答案", value=bool(api_key()), help="不勾就只返回检索到的片段")
-    dataset = col2.selectbox("SQL 统计数据集", ["w2_230", "boss_1207"], index=0)
-    if st.button("提问", type="primary") and q.strip():
+    q = st.text_input(
+        "问点什么（岗位要求 / 技能分布 / 多少条这类统计）",
+        value="杭州 AI 应用岗一般要什么技能？",
+        help="问要求类问题走检索；问“多少条 / 占比 / 最高薪”会自动路由到 SQL 统计。",
+    )
+    col1, col2 = st.columns([1, 1])
+    use_llm = col1.checkbox(
+        "调用大模型生成答案",
+        value=bool(api_key()),
+        help="勾选后会调大模型把检索到的片段写成一段回答（需要 API key，消耗 token）；不勾只列片段。",
+    )
+    dataset = col2.selectbox(
+        "SQL 统计用的数据集",
+        list(DATASETS),
+        format_func=lambda k: DATASETS[k],
+        index=0,
+        help="统计类问题在哪个数据集上算：W2 是评测集，BOSS 库是真实投递岗位。",
+    )
+    ask = st.button("提问", type="primary", help="按回车也行；结果会写进查询日志。")
+    if ask and q.strip():
         with st.spinner("检索中…"):
             from ragjob import qlog
             from ragjob.qa import answer
@@ -116,15 +162,12 @@ with tab_ask:
                                error=str(exc)[:200])
                 st.error(f"出错了：{exc}")
                 res = None
-            else:
-                if res["route"] == "sql" and not api_key():
-                    pass
         if res:
             ms = (time.perf_counter() - t0) * 1000
             c1, c2, c3 = st.columns(3)
-            c1.metric("路由", "SQL 统计" if res["route"] == "sql" else "RAG 检索")
-            c2.metric("耗时", f"{ms:.0f} ms")
-            c3.metric("召回片段", f"{len(res.get('hits') or [])} 段")
+            c1.metric("走了哪条路", "SQL 统计" if res["route"] == "sql" else "RAG 检索", help="统计类问题走 SQL，其余走向量+BM25 检索。")
+            c2.metric("耗时", f"{ms:.0f} ms", help="从收到问题到出结果的时间。")
+            c3.metric("召回片段", f"{len(res.get('hits') or [])} 段", help="检索路径下取回的上下文片段数。")
             if res["route"] == "sql":
                 st.code(res.get("sql") or "", language="sql")
                 st.success(res["answer"])
@@ -132,17 +175,19 @@ with tab_ask:
                 if res["answer"]:
                     st.markdown(res["answer"])
                 else:
-                    st.info("未调用大模型：下面只展示检索到的片段")
+                    st.info("没有调用大模型：下面只展示检索到的片段")
                 st.dataframe(hit_rows(chunks, res["hits"]), use_container_width=True, hide_index=True)
+                st.caption("点开任一条可以看原文；片段按相似度从高到低排。")
                 for rank, (score, idx) in enumerate(res["hits"], 1):
                     c = chunks[idx]
-                    with st.expander(f"[{rank}] {c.get('title','')} — {c.get('company','')}（分数 {score:.4f}）"):
+                    with st.expander(f"第 {rank} 条 · {c.get('title','')} — {c.get('company','')}（相似度 {score:.4f}）"):
                         st.write(c.get("text", ""))
 
 with tab_trace:
-    st.caption("同一句话，两路召回各自给了什么，再看 RRF 融合后的顺序 —— 面试常被问的就是这一步")
-    qt = st.text_input("查询", value="向量检索 召回率 评测", key="trace_q")
-    if st.button("看两路召回"):
+    st.caption("同一句话，两路召回各自给了什么，再看 RRF 融合后的顺序 —— 面试常被问的就是这一步。")
+    qt = st.text_input("输入一句话，看两路召回", value="向量检索 召回率 评测", key="trace_q",
+                       help="这里只做检索、不调大模型，用来解释“为什么要融合”。")
+    if st.button("看两路召回", help="同时跑 BM25 与向量检索，再按 RRF 2:1 融合。"):
         from ragjob.hybrid import rrf_fuse
 
         wide = 20
@@ -151,46 +196,48 @@ with tab_trace:
         fused = rrf_fuse([b, v], weights=[2.0, 1.0], k=60, top_n=5, chunks=chunks)
         c1, c2, c3 = st.columns(3)
         with c1:
-            st.subheader(f"BM25（{len(b)}）")
+            st.subheader(f"BM25 命中 {len(b)} 条")
             st.dataframe(hit_rows(chunks, b[:8]), use_container_width=True, hide_index=True)
         with c2:
-            st.subheader(f"向量（{len(v)}）")
+            st.subheader(f"向量命中 {len(v)} 条")
             st.dataframe(hit_rows(chunks, v[:8]), use_container_width=True, hide_index=True)
         with c3:
-            st.subheader("RRF 2:1 融合 top5")
+            st.subheader("融合后前 5 条")
             st.dataframe(hit_rows(chunks, fused), use_container_width=True, hide_index=True)
 
 with tab_log:
     from ragjob import qlog
 
-    if st.button("刷新"):
+    if st.button("刷新日志", help="重新读一遍 data/query_log.jsonl。"):
         st.rerun()
     rows = qlog.read_recent(200)
     if not rows:
-        st.info("还没有查询记录：去「问答」问一句就会写进 data/query_log.jsonl")
+        st.info("还没有查询记录：去「问答」问一句，就会自动写进日志。")
     else:
         s = qlog.summary(200)
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("最近查询", f"{s['n']} 次")
-        m2.metric("P50 耗时", f"{s['p50_ms']} ms")
-        m3.metric("P95 耗时", f"{s['p95_ms']} ms")
-        m4.metric("报错次数", s["errors"])
+        m1.metric("最近查询", f"{s['n']} 次", help="最近 200 条记录里有效查询的条数。")
+        m2.metric("P50 耗时", f"{s['p50_ms']} ms", help="一半请求比这个快。")
+        m3.metric("P95 耗时", f"{s['p95_ms']} ms", help="95% 的请求比这个快，用来看长尾。")
+        m4.metric("报错次数", s["errors"], help="检索或调用大模型抛异常的次数。")
         import pandas as pd
+        st.markdown("**按路由统计**")
         st.dataframe(pd.DataFrame({"路由": list(s["routes"].keys()), "次数": list(s["routes"].values())}),
                      hide_index=True, use_container_width=False)
+        st.markdown("**最近的问题**")
         st.dataframe(pd.DataFrame(rows)[["ts", "question", "route", "elapsed_ms", "n_hits", "error"]],
                      use_container_width=True, hide_index=True)
-        with st.expander("日志原文（JSONL 一行一条）"):
-            st.code("\n".join(json.dumps(r, ensure_ascii=False) for r in rows[:10]), language="json")
+        with st.expander("日志原文（一行一条 JSON）"):
+            st.code("\n".join(json.dumps(r, ensure_ascii=False) for r in rows[:10]))
 
 with tab_eval:
-    st.caption("仓库里已有的实测结果（不是现场跑出来的），字段名与 data/ 下的 json 一致")
+    st.caption("仓库里已有的实测结果（不是在页面上现跑的），字段名与 data/ 下的 json 文件一致。")
     files = {
-        "统计类：改 SQL 前": "eval_stats_before.json",
-        "统计类：改 SQL 后": "eval_stats_mysql.json",
+        "统计类：改 SQL 之前": "eval_stats_before.json",
+        "统计类：改 SQL 之后": "eval_stats_mysql.json",
         "检索：numpy 后端": "recall_numpy.json",
         "检索：FAISS 后端": "recall_faiss.json",
-        "端到端 20 题（LangChain）": "eval20q_lc_after.json",
+        "端到端 20 题": "eval20q_lc_after.json",
     }
     cols = st.columns(len(files))
     for col, (label, name) in zip(cols, files.items()):
@@ -206,3 +253,4 @@ with tab_eval:
                     st.write(f"{len(obj)} 条记录")
             else:
                 st.write("（缺文件）")
+    st.caption("扩大语料后的召回对比见 README「全量语料与两套召回数字」：229 条 1.00/0.82 → 全量 0.90/0.80（关键词型）。")
