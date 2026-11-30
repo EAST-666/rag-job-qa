@@ -15,6 +15,7 @@ from sqlalchemy import func, not_
 
 from . import config
 from .db import Job, JobSkill, session_scope
+from .skills import DUTY_SKILLS, TECH_STACK
 
 COUNT_HINT = re.compile(r"多少条|几条|多少个|条数|数量|占比|比例|占多少|有多少")
 QUOTED = re.compile(r"[「“\"]([^」”\"]{1,20})[」”\"]")
@@ -35,7 +36,7 @@ DIST_INTENTS = [
     ("city_dist", re.compile(r"(城市|地区).*(分布|占比)|哪些城市|城市分布")),
     ("education_dist", re.compile(r"学历.*(分布|占比)|学历分布")),
     ("source_dist", re.compile(r"(渠道|来源).*(分布|占比)|渠道分布|来源分布")),
-    ("skill_dist", re.compile(r"(技能|技术栈).*(分布|最多|排名)|哪些技能|技能分布")),
+    ("skill_dist", re.compile(r"(技能|技术栈|技术|能力).*(分布|最多|排名|有哪些|哪些|要会|需要|要求)|哪些(技能|技术|技术栈)|要会哪些|需要(什么|哪些)技术|用什么(技术|框架)|(最常|最多|经常|普遍).*(技术|技能)|常用(技术|技能|工具)|技术栈")),
     ("experience_dist", re.compile(r"经验.*(分布|占比)|工作年限")),
     ("salary_dist", re.compile(r"薪(资|酬).*(分布|区间|范围|水平)|薪资分布")),
 ]
@@ -57,37 +58,37 @@ def detect_intent(question: str):
 
     # 1) 来源/渠道、城市、学历「哪个最多」
     if re.search(r"哪个(渠道|来源)|(渠道|来源).*最多|最多.*(渠道|来源)", q):
-        return {"kind": "group_top", "field": "source", "label": "来源渠道最多",
+        return {"q": q, "kind": "group_top", "field": "source", "label": "来源渠道最多",
                 "top_label": "渠道"}
     if re.search(r"哪个城市|哪座城市|城市.*最多", q):
-        return {"kind": "group_top", "field": "city", "label": "城市最多", "top_label": "城市"}
+        return {"q": q, "kind": "group_top", "field": "city", "label": "城市最多", "top_label": "城市"}
     if re.search(r"哪个学历|学历.*最多", q):
-        return {"kind": "group_top", "field": "education", "label": "学历最多",
+        return {"q": q, "kind": "group_top", "field": "education", "label": "学历最多",
                 "top_label": "学历"}
 
     # 2) 薪资聚合
     for kind, pat in SALARY_INTENTS:
         if pat.search(q):
-            return {"kind": kind, "label": "薪资" + ("最高" if kind == "salary_max" else "平均")}
+            return {"q": q, "kind": kind, "label": "薪资" + ("最高" if kind == "salary_max" else "平均")}
     for kind, pat in DIST_INTENTS:
         if pat.search(q):
-            return {"kind": kind, "label": kind}
+            return {"q": q, "kind": kind, "label": kind}
 
     # 3) 实习（必须早于「实习」当作普通词）
     if re.search(r"实习", q) and COUNT_HINT.search(q):
-        return {"kind": "field_count", "field": "is_intern", "value": True,
+        return {"q": q, "kind": "field_count", "field": "is_intern", "value": True,
                 "label": "明确写了实习"}
 
     # 4) 岗位类型
     for kind, pat in FIELD_INTENTS:
         if pat.search(q) and COUNT_HINT.search(q):
-            return {"kind": "field_count", "field": "job_type",
+            return {"q": q, "kind": "field_count", "field": "job_type",
                     "value": "A" if kind.endswith("A") else "B", "label": kind}
 
     # 5) 引号里的词：「评测」或「测评」
     quoted = [normalize_term(x) for x in QUOTED.findall(q)]
     if quoted and (COUNT_HINT.search(q) or "提到" in q):
-        return {"kind": "text_count", "terms": quoted, "mode": "any",
+        return {"q": q, "kind": "text_count", "terms": quoted, "mode": "any",
                 "label": "或".join(quoted)}
 
     # 6) 括号里的枚举：前端框架（前端/Vue/React）
@@ -95,7 +96,7 @@ def detect_intent(question: str):
     if m and COUNT_HINT.search(q):
         parts = [normalize_term(x) for x in re.split(r"[/、,，]", m.group(1)) if normalize_term(x)]
         if parts:
-            return {"kind": "text_count", "terms": parts, "mode": "any",
+            return {"q": q, "kind": "text_count", "terms": parts, "mode": "any",
                     "label": "或".join(parts)}
 
     # 7) 题面里出现的已知实体（FastAPI / Docker / 硕士 / Java / SQL ...）
@@ -104,10 +105,10 @@ def detect_intent(question: str):
         # 去掉被更长词包含的短词（如「数据清洗」命中时不要再算「清洗」）
         hits = [h for h in hits if not any(h != o and h in o for o in hits)]
         if hits:
-            return {"kind": "text_count", "terms": hits, "mode": "any",
+            return {"q": q, "kind": "text_count", "terms": hits, "mode": "any",
                     "label": "或".join(hits)}
         if re.search(r"岗位.*(多少|几条|数量)|一共.*(多少|几条)|总共有", q):
-            return {"kind": "total", "label": "岗位总数"}
+            return {"q": q, "kind": "total", "label": "岗位总数"}
     return None
 
 
@@ -178,13 +179,27 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
                         .join(Job, Job.id == JobSkill.job_id)
                         .filter(Job.dataset == dataset)
                         .group_by(JobSkill.skill).order_by(func.count(JobSkill.job_id).desc())
-                        .limit(15).all())
+                        .limit(60).all())
+                qtext = intent.get("q") or intent.get("raw") or ""
+                want_tech = bool(re.search(r"技术栈|技术|框架|工具链|会哪些|用什么|技能", qtext))
+                if want_tech:
+                    rows = _tech_stack_rows(s, dataset, 15)
+                    out["scope"] = "tech"
+                    out["label"] = "具体技术栈"
+                else:
+                    out["scope"] = "all"
+                rows = rows[:15]
             else:
                 col = getattr(Job, field)
                 rows = (s.query(col, func.count(Job.id)).filter(Job.dataset == dataset)
                         .group_by(col).order_by(func.count(Job.id).desc()).limit(15).all())
             out.update(rows=[[r[0], r[1]] for r in rows])
-            out["sql"] = f"SELECT {field or 'skill'}, COUNT(*) FROM jobs WHERE dataset='{dataset}' GROUP BY 1 ORDER BY 2 DESC"
+            if kind == "skill_dist" and out.get("scope") == "tech":
+                out["sql"] = ("-- 每个技术名在 JD 正文里的命中岗位数（同义词合并，逐条 LIKE 计数）\n"
+                              "-- 例：Python\nSELECT COUNT(*) FROM jobs WHERE dataset='" + dataset +
+                              "' AND (lower(text) LIKE '%python%')")
+            else:
+                out["sql"] = f"SELECT {field or 'skill'}, COUNT(*) FROM jobs WHERE dataset='{dataset}' GROUP BY 1 ORDER BY 2 DESC"
         else:
             raise ValueError(f"unknown intent: {kind}")
 
@@ -192,6 +207,22 @@ def run_intent(intent: dict, dataset: str = "w2_230", url: str = None) -> dict:
     out["pct"] = round(n / total * 100, 1) if total else 0.0
     out["text"] = render(out)
     return out
+
+
+
+def _tech_stack_rows(s, dataset: str, limit: int = 15):
+    """按 TECH_STACK 词表统计「提到该技术的岗位数」，返回 [(技术名, 岗位数)]。"""
+    from .db import Job as _Job
+    texts = [r[0] or "" for r in s.query(_Job.text).filter(_Job.dataset == dataset).all()]
+    low = [t.lower() for t in texts]
+    rows = []
+    for name, syns in TECH_STACK.items():
+        pats = [x.lower() for x in syns]
+        n = sum(1 for t in low if any(p in t for p in pats))
+        if n:
+            rows.append((name, n))
+    rows.sort(key=lambda x: (-x[1], x[0]))
+    return rows[:limit]
 
 
 def render(out: dict) -> str:
