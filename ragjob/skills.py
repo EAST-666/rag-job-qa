@@ -137,3 +137,43 @@ def extract_skills(text: str, limit: int = None) -> List[str]:
 
 def skill_sql_like(name: str) -> str:
     return name
+
+
+# 语言 / 框架 / 工具 / 基础设施：只看这些，得到「具体技术栈」
+TECH_STACK_HARD = {
+    "Python": ["python"],
+    "Java": ["java"],
+    "SQL / 数据库": ["sql", "mysql", "postgres", "数据库"],
+    "Redis": ["redis"],
+    "LangChain": ["langchain"],
+    "LangGraph": ["langgraph"],
+    "Dify / Coze": ["dify", "coze", "扣子"],
+    "FAISS": ["faiss"],
+    "Milvus": ["milvus"],
+    "Chroma": ["chroma"],
+    "Qdrant": ["qdrant"],
+    "pgvector": ["pgvector"],
+    "向量模型 bge / m3e": ["bge", "m3e", "embedding 模型"],
+    "重排 rerank": ["rerank", "重排"],
+    "MCP": ["mcp"],
+    "Function Calling": ["function calling", "function call", "工具调用"],
+    "FastAPI / Flask": ["fastapi", "flask"],
+    "Docker": ["docker"],
+    "Kubernetes": ["kubernetes", "k8s"],
+    "Linux": ["linux"],
+    "Git": ["git"],
+    "前端 Vue / React": ["vue", "react"],
+    "微调 LoRA / SFT": ["lora", "sft", "微调", "finetune", "fine-tune"],
+    "推理部署 vLLM / Ollama / ONNX": ["vllm", "ollama", "onnx", "tensorrt"],
+    "多模态模型": ["多模态", "multimodal", "视觉语言", "vlm"],
+}
+
+# 能力类关键词：JD 里常见，但不是具体技术名，单独一档展示
+TECH_STACK_CAP = {
+    "RAG / 检索增强": ["rag", "检索增强", "知识库"],
+    "Prompt 工程": ["prompt", "提示词"],
+    "Agent 框架": ["agent", "智能体"],
+    "工作流编排": ["工作流", "编排", "dify 工作流", "coze 工作流"],
+    "模型评测": ["评测", "eval", "benchmark", "badcase"],
+    "向量检索": ["向量检索", "向量库", "相似度检索"],
+}
