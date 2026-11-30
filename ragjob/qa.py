@@ -22,8 +22,17 @@ def _hit_dicts(chunks: List[Dict], hits) -> List[Dict]:
 
 
 def answer(question: str, retriever, chunks: List[Dict], key: Optional[str] = None,
-           stats_route: bool = True, dataset: str = "w2_230", logging: bool = True) -> Dict[str, Any]:
+           stats_route: bool = True, dataset: str = "w2_230", logging: bool = True,
+           router_key: Optional[str] = None) -> Dict[str, Any]:
     t0 = time.perf_counter()
+    if stats_route and router_key:
+        try:
+            from .router import llm_says_stat
+            verdict = llm_says_stat(question, router_key)
+            if verdict is False:
+                stats_route = False
+        except Exception as exc:
+            print(f"[qa] 意图判断失败，按正则处理：{exc}")
     if stats_route:
         intent = None
         try:
@@ -39,7 +48,8 @@ def answer(question: str, retriever, chunks: List[Dict], key: Optional[str] = No
                                    sql=out.get("sql"), intent=intent,
                                    answer_chars=len(out["text"] or ""))
                 return {"route": "sql", "answer": out["text"], "intent": intent,
-                        "sql": out.get("sql"), "hits": [], "usage": None}
+                        "sql": out.get("sql"), "hits": [], "usage": None,
+                        "rows": out.get("rows") or []}
             except Exception as exc:
                 print(f"[qa] SQL 路由失败，回落 RAG：{exc}")
 
