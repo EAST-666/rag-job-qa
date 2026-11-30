@@ -1,6 +1,6 @@
-﻿# Streamlit 运行配置
+# Streamlit 运行配置
 [client]
-toolbarMode = "viewer"        # 顶部只留最少按钮，隐藏 Deploy
+toolbarMode = "viewer"
 showErrorDetails = "none"
 
 [server]
@@ -11,4 +11,3 @@ gatherUsageStats = false
 
 [theme]
 base = "light"
-
